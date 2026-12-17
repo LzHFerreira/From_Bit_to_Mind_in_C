@@ -41,6 +41,18 @@ static void test_forward_backward_and_rotation(void)
     CHECK(world_turn(&s, -1e-17) == 0 && s.heading >= 0.0 && s.heading < 360.0);
 }
 
+static void test_left_rotation_and_pen(void)
+{
+    fbtm_state s;
+    world_init(&s);
+    CHECK(world_turn(&s, 45.0) == 0 && near(s.heading, 135.0));
+    CHECK(world_move(&s, 10.0) == 0 && near(s.x, -10.0 / sqrt(2.0)) && near(s.y, 10.0 / sqrt(2.0)));
+    world_set_pen(&s, 0);
+    CHECK(s.pen_down == 0);
+    world_set_pen(&s, 7);
+    CHECK(s.pen_down == 1);
+}
+
 static void test_invalid_arguments_leave_state_unchanged(void)
 {
     fbtm_state s, before;
@@ -74,12 +86,14 @@ static void test_polygon_closure(void)
     check_polygon_closes(3);
     check_polygon_closes(4);
     check_polygon_closes(7);
+    check_polygon_closes(24);
 }
 
 int main(void)
 {
     test_initial_state_and_reset();
     test_forward_backward_and_rotation();
+    test_left_rotation_and_pen();
     test_invalid_arguments_leave_state_unchanged();
     test_polygon_closure();
     printf("%s (%d failures)\n", failures ? "FAIL" : "PASS", failures);

@@ -3,22 +3,26 @@
 Not a security sandbox: limits bound mistakes, they do not contain hostile code.
 """
 
-import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
+from events import read_events
+
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "build" / "libfbtm.a"
 MAX_SOURCE_BYTES = 32 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024
-MAX_EVENTS = 10_000
 COMPILE_SECONDS = 15
 RUN_SECONDS = 3
 FILE_LIMIT = 8 * 1024 * 1024  # events file and captured output, per file
+MAX_PARAMS = 8
+MAX_PARAM_VALUE = 1_000_000
+PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
 CC = os.environ.get("FBTM_CC", "gcc")
 
 
@@ -52,26 +56,24 @@ def _execute(cmd, seconds, work, env=None):
     return code, output, timed_out, ms
 
 
-def _read_events(path: Path):
-    events: list[dict] = []
-    if not path.exists():
-        return events
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            if len(events) > MAX_EVENTS + 1:
-                break
-            try:
-                events.append(json.loads(line))
-            except json.JSONDecodeError:
-                events.append({"op": "error", "code": "malformed_event"})
-                break
-    return events
+def params_problem(params) -> str | None:
+    """Why params cannot be passed to a program, or None."""
+    if not isinstance(params, dict) or len(params) > MAX_PARAMS:
+        return f"params must be an object with at most {MAX_PARAMS} entries"
+    for name, value in params.items():
+        if not PARAM_NAME.fullmatch(name):
+            return f"bad parameter name {name!r}"
+        if type(value) is not int or abs(value) > MAX_PARAM_VALUE:
+            return f"parameter {name} must be a whole number within ±{MAX_PARAM_VALUE}"
+    return None
 
 
-def _status(code, timed_out, events):
+def _status(code, timed_out, events, event_problem):
     last = events[-1] if events else {}
     if timed_out or code == -signal.SIGXCPU:
         return "timeout"
+    if event_problem:
+        return "invalid_events"
     if last.get("op") == "error":
         return last.get("code", "error")
     if code == -signal.SIGXFSZ:
@@ -83,27 +85,45 @@ def _status(code, timed_out, events):
     return "ok"
 
 
-def run_program(source: str) -> dict:
-    data = source.encode()
-    if len(data) > MAX_SOURCE_BYTES:
-        return {"stage": "rejected", "status": "source_too_large", "ok": False,
-                "diagnostics": f"Source is {len(data)} bytes; the limit is {MAX_SOURCE_BYTES}."}
-    if not LIBRARY.exists():
-        return {"stage": "rejected", "status": "not_built", "ok": False,
-                "diagnostics": f"{LIBRARY} is missing; run: cmake --build build"}
+def _rejection(data: bytes, params) -> dict | None:
+    reasons = [("invalid_params", params_problem(params)),
+               ("source_too_large", len(data) > MAX_SOURCE_BYTES
+                and f"Source is {len(data)} bytes; the limit is {MAX_SOURCE_BYTES}."),
+               ("not_built", not LIBRARY.exists() and f"{LIBRARY} is missing; run: cmake --build build")]
+    for status, reason in reasons:
+        if reason:
+            return {"stage": "rejected", "status": status, "ok": False, "diagnostics": reason}
+    return None
+
+
+def _run_compiled(work: Path, params: dict) -> dict:
+    env = {"FBTM_EVENT_FILE": str(work / "events.jsonl"), "PATH": "/usr/bin"}
+    env |= {f"FBTM_PARAM_{name}": str(value) for name, value in params.items()}
+    cmd = _limited(["./program"], RUN_SECONDS + 1, 512 << 20)
+    code, output, timed_out, run_ms = _execute(cmd, RUN_SECONDS, work, env)
+    path = work / "events.jsonl"
+    events, event_problem = read_events(path)
+    status = _status(code, timed_out, events, event_problem)
+    return {"stage": "run", "ok": status == "ok", "status": status, "exit_code": code, "output": output,
+            "run_ms": run_ms, "events": events, "event_problem": event_problem,
+            "events_bytes": path.stat().st_size if path.exists() else 0}
+
+
+def run_program(source: str, params: dict | None = None) -> dict:
+    """Compile source against libfbtm.a, run it with params, return the evidence."""
+    data, params = source.encode(), params or {}
+    rejection = _rejection(data, params)
+    if rejection:
+        return rejection
     with tempfile.TemporaryDirectory(prefix="fbtm-") as tmp:
         work = Path(tmp)
         (work / "program.c").write_bytes(data)
         cmd = [CC, "-std=c17", "-O1", "-Wall", "-Wextra", "-fdiagnostics-color=never",
                "-I", str(ROOT / "include"), "program.c", str(LIBRARY), "-lm", "-o", "program"]
-        code, diagnostics, timed_out, compile_ms = _execute(_limited(cmd, COMPILE_SECONDS + 1, 2 << 30), COMPILE_SECONDS, work)
+        code, diagnostics, timed_out, compile_ms = _execute(
+            _limited(cmd, COMPILE_SECONDS + 1, 2 << 30), COMPILE_SECONDS, work)
         result = {"compiler": CC, "diagnostics": diagnostics, "compile_ms": compile_ms}
         if timed_out or code != 0:
             return result | {"stage": "compile", "ok": False,
                              "status": "compile_timeout" if timed_out else "compile_error"}
-        env = {"FBTM_EVENT_FILE": str(work / "events.jsonl"), "PATH": "/usr/bin"}
-        code, output, timed_out, run_ms = _execute(_limited(["./program"], RUN_SECONDS + 1, 512 << 20), RUN_SECONDS, work, env)
-        events = _read_events(work / "events.jsonl")
-        status = _status(code, timed_out, events)
-        return result | {"stage": "run", "ok": status == "ok", "status": status, "exit_code": code,
-                         "output": output, "run_ms": run_ms, "events": events}
+        return result | _run_compiled(work, params)

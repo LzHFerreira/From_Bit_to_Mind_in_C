@@ -1,66 +1,78 @@
-// Independent verification. Expected values come from each experiment's own
-// definition (a regular polygon); observed values are re-derived here from the
-// recorded operation arguments using the documented conventions (start at 0,0
-// facing 90 degrees). The engine's reported states are checked, not trusted.
+// Independent verification, kept apart from rendering. Expectations come from
+// the experiment's definition or the user's prediction, fixed before the run.
+// Observations are re-derived here from recorded operation *arguments* with the
+// documented conventions (start 0,0 facing 90°, pen down), not with the C code.
+// The runtime's reported states are then checked against this replay.
 
 export const TOLERANCE = 1e-6;
-export const EXPERIMENTS = { square: 4, triangle: 3 }; // example id -> sides
 
 const fmt = (v) => (Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6) : String(v));
+const TOL = '1e-6';
 const angleGap = (a, b) => { const d = (((a - b) % 360) + 360) % 360; return Math.min(d, 360 - d); };
-const check = (name, expected, observed, pass) => ({ name, expected: String(expected), observed: String(observed), status: pass ? 'PASS' : 'FAIL' });
+const seqs = (list) => (list.length ? list.slice(0, 6).map((e) => `#${e.seq}`).join(' ') + (list.length > 6 ? ' …' : '') : 'none');
+
+function check(property, expected, observed, pass, evidence, tolerance = '—') {
+  return { property, expected: String(expected), observed: String(observed), tolerance, evidence, status: pass ? 'PASS' : 'FAIL' };
+}
 
 export function replay(events) {
-  let x = 0, y = 0, h = 90, drift = 0;
-  const sides = [], turns = [];
+  let x = 0, y = 0, h = 90, pen = 1, drift = 0;
+  const moves = [], turns = [], segments = [];
   for (const e of events) {
     const a = e.args?.[0];
     if (e.op === 'forward' || e.op === 'backward') {
       const d = e.op === 'forward' ? a : -a, r = (h * Math.PI) / 180;
-      x += d * Math.cos(r); y += d * Math.sin(r); sides.push(Math.abs(d));
+      x += d * Math.cos(r); y += d * Math.sin(r);
+      moves.push({ e, length: Math.abs(d) });
+      if (pen && d !== 0) segments.push(e);
+      drift = Math.max(drift, Math.hypot(e.after.x - x, e.after.y - y) / Math.max(1, Math.abs(x), Math.abs(y)));
     } else if (e.op === 'left' || e.op === 'right') {
-      const t = e.op === 'left' ? a : -a; h += t; turns.push(t);
-    }
-    if (e.after) {
-      const scale = Math.max(1, Math.abs(x), Math.abs(y));
-      drift = Math.max(drift, Math.hypot(e.after.x - x, e.after.y - y) / scale, angleGap(e.after.h, h));
-    }
+      h += e.op === 'left' ? a : -a;
+      turns.push({ e, angle: e.op === 'left' ? a : -a });
+      drift = Math.max(drift, angleGap(e.after.h, h));
+    } else if (e.op === 'pen_up' || e.op === 'pen_down') pen = e.op === 'pen_down' ? 1 : 0;
   }
-  return { x, y, h, sides, turns, drift, forwards: events.filter((e) => e.op === 'forward').length };
+  return { x, y, h, moves, turns, segments, drift, forwards: moves.filter((m) => m.e.op === 'forward') };
 }
 
 export function polygonChecks(events, n) {
-  const g = replay(events), turn = 360 / n;
-  const spread = g.sides.length ? Math.max(...g.sides) - Math.min(...g.sides) : NaN;
-  const net = g.turns.reduce((s, t) => s + t, 0);
+  const g = replay(events), turn = 360 / n, lengths = g.moves.map((m) => m.length);
+  const spread = lengths.length ? Math.max(...lengths) - Math.min(...lengths) : NaN;
+  const net = g.turns.reduce((s, t) => s + t.angle, 0), all = (l) => seqs(l.map((m) => m.e));
   return [
-    check('Forward moves', n, g.forwards, g.forwards === n),
-    check('Turns', n, g.turns.length, g.turns.length === n),
-    check('Each turn', `${fmt(turn)}°`, [...new Set(g.turns.map((t) => fmt(Math.abs(t)) + '°'))].join(', ') || 'none',
-      g.turns.length > 0 && g.turns.every((t) => Math.abs(Math.abs(t) - turn) <= TOLERANCE)),
-    check('Equal sides', 'spread 0', `spread ${fmt(spread)}`, spread <= TOLERANCE),
-    check('Back at start', '(0, 0)', `(${fmt(g.x)}, ${fmt(g.y)})`, Math.hypot(g.x, g.y) <= TOLERANCE),
-    check('Facing as at start', 'net turn ≡ 0° (mod 360)', `${fmt(net)}°`, angleGap(net, 0) <= TOLERANCE),
-    check('Engine states match replay', `drift ≤ ${TOLERANCE}`, `drift ${g.drift.toExponential(1)}`, g.drift <= TOLERANCE),
+    check('Forward moves', n, g.forwards.length, g.forwards.length === n, all(g.forwards)),
+    check('Turns', n, g.turns.length, g.turns.length === n, all(g.turns)),
+    check('Each turn', `${fmt(turn)}°`, [...new Set(g.turns.map((t) => `${fmt(Math.abs(t.angle))}°`))].join(', ') || 'none',
+      g.turns.length > 0 && g.turns.every((t) => Math.abs(Math.abs(t.angle) - turn) <= TOLERANCE), all(g.turns), `${TOL}°`),
+    check('Equal sides', 'spread 0', `spread ${fmt(spread)}`, spread <= TOLERANCE, all(g.moves), TOL),
+    check('Back at start', '(0, 0)', `(${fmt(g.x)}, ${fmt(g.y)})`, Math.hypot(g.x, g.y) <= TOLERANCE, 'replay of all moves', TOL),
+    check('Facing as at start', 'net turn ≡ 0° (mod 360)', `${fmt(net)}°`, angleGap(net, 0) <= TOLERANCE, all(g.turns), `${TOL}°`),
+    runtimeCheck(events, g),
   ];
 }
 
-// prediction: { x, y, forwards }, each a number or null when not predicted.
+function runtimeCheck(events, g) {
+  return check('Runtime states match replay', 'drift 0', `drift ${g.drift.toExponential(1)}`, g.drift <= TOLERANCE,
+    `${events.filter((e) => e.after).length} recorded after-states`, `${TOL} relative`);
+}
+
+// prediction: { forwards, x, y, heading, segments }, each a number or null.
 export function predictionChecks(events, p) {
-  const g = replay(events), out = [];
-  if (p.x != null && p.y != null) {
-    out.push(check('Your final position', `(${p.x}, ${p.y})`, `(${fmt(g.x)}, ${fmt(g.y)})`,
-      Math.hypot(g.x - p.x, g.y - p.y) <= TOLERANCE));
-  }
-  if (p.forwards != null) out.push(check('Your forward count', p.forwards, g.forwards, g.forwards === p.forwards));
+  const g = replay(events), out = [], last = seqs(g.moves.slice(-1).map((m) => m.e));
+  if (p.forwards != null) out.push(check('Forward moves (your prediction)', p.forwards, g.forwards.length, g.forwards.length === p.forwards, seqs(g.forwards.map((m) => m.e))));
+  if (p.x != null) out.push(check('Final x (your prediction)', p.x, fmt(g.x), Math.abs(g.x - p.x) <= TOLERANCE, last, TOL));
+  if (p.y != null) out.push(check('Final y (your prediction)', p.y, fmt(g.y), Math.abs(g.y - p.y) <= TOLERANCE, last, TOL));
+  if (p.heading != null) out.push(check('Final heading (your prediction)', `${p.heading}°`, `${fmt(((g.h % 360) + 360) % 360)}°`, angleGap(g.h, p.heading) <= TOLERANCE, seqs(g.turns.map((t) => t.e).slice(-1)), `${TOL}°`));
+  if (p.segments != null) out.push(check('Drawn segments (your prediction)', p.segments, g.segments.length, g.segments.length === p.segments, seqs(g.segments)));
   return out;
 }
 
-export function verify(result, experiment, prediction) {
+// spec: catalog "verify" entry ({sides} or {sides_param}); params: values chosen before running.
+export function verify(result, spec, params, prediction) {
   const events = result?.events ?? [];
-  const checks = [...(EXPERIMENTS[experiment] ? polygonChecks(events, EXPERIMENTS[experiment]) : []),
-    ...predictionChecks(events, prediction)];
-  if (!checks.length) return [{ name: 'Expectation', expected: 'none defined', observed: '—', status: 'UNVERIFIED' }];
+  const sides = spec?.sides ?? params?.[spec?.sides_param];
+  const checks = [...(sides ? polygonChecks(events, sides) : []), ...predictionChecks(events, prediction)];
+  if (!checks.length) return [{ property: 'Expectation', expected: 'none defined yet', observed: '—', tolerance: '—', evidence: 'add a prediction', status: 'UNVERIFIED' }];
   const complete = result?.ok === true && events.at(-1)?.op === 'end';
-  return complete ? checks : checks.map((c) => ({ ...c, observed: 'no completed recording', status: 'UNVERIFIED' }));
+  return complete ? checks : checks.map((c) => ({ ...c, observed: 'unknown: no completed recording', evidence: 'none', status: 'UNVERIFIED' }));
 }

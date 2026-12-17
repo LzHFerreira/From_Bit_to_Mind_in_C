@@ -18,6 +18,7 @@ void world_init(fbtm_state *s);
 /* Each returns 0 on success, -1 (state unchanged) for an invalid argument. */
 int world_move(fbtm_state *s, double distance);
 int world_turn(fbtm_state *s, double degrees);
+void world_set_pen(fbtm_state *s, int down);
 int world_set_color(fbtm_state *s, int r, int g, int b);
 int world_set_width(fbtm_state *s, double width);
 

@@ -1,14 +1,139 @@
 [
-  {"id": "hello", "title": "Hello, movement", "file": "hello.c", "speed": 1,
-   "tries": ["Change 150 to 300.", "Add right(90); and another forward(100);"]},
-  {"id": "square", "title": "The square", "file": "square.c", "speed": 1,
-   "tries": ["Make the sides 60 instead of 160.", "Repeat 3 times instead of 4. What is missing?", "Turn 91 instead of 90."]},
-  {"id": "triangle", "title": "The triangle", "file": "triangle.c", "speed": 1,
-   "tries": ["Turn 100 instead of 120. Does it still close?", "Can you draw a hexagon? (6 sides, 60 degrees)"]},
-  {"id": "flower", "title": "The flower", "file": "flower.c", "speed": 8,
-   "tries": ["Set petals to 20.", "Use petal(5) for smaller petals.", "Change the colour formula."]},
-  {"id": "spiral", "title": "The spiral", "file": "spiral.c", "speed": 8,
-   "tries": ["Turn 90 instead of 89.", "Turn 121 for a triangular spiral.", "Grow by 1 instead of 3."]},
-  {"id": "tree", "title": "The recursive tree", "file": "tree.c", "speed": 16,
-   "tries": ["Change the angles from 25 and 50 to 35 and 70.", "Try depth 9. What about 12?", "Shrink by 0.6 instead of 0.72."]}
+ {
+  "id": "hello",
+  "title": "First movement",
+  "file": "hello.c",
+  "speed": 1,
+  "description": "One instruction, one visible move.",
+  "concepts": [
+   "instructions",
+   "consequences"
+  ],
+  "tries": [
+   "Drag the distance and run again.",
+   "Add right(90); and another forward(100);"
+  ]
+ },
+ {
+  "id": "square",
+  "title": "The square",
+  "file": "square.c",
+  "speed": 1,
+  "verify": {
+   "sides": 4
+  },
+  "description": "Four moves and four turns, repeated by a loop.",
+  "concepts": [
+   "repetition",
+   "loops"
+  ],
+  "tries": [
+   "Change the size.",
+   "Repeat 3 times instead of 4. What is missing?",
+   "Turn 91 instead of 90."
+  ]
+ },
+ {
+  "id": "triangle",
+  "title": "The triangle",
+  "file": "triangle.c",
+  "speed": 1,
+  "verify": {
+   "sides": 3
+  },
+  "description": "Three turns that add up to one full turn close the shape.",
+  "concepts": [
+   "angles",
+   "closure"
+  ],
+  "tries": [
+   "Turn 100 instead of 120. Does it still close?",
+   "Can you draw a hexagon? (6 sides, 60 degrees)"
+  ]
+ },
+ {
+  "id": "polygon",
+  "title": "The polygon",
+  "file": "polygon.c",
+  "speed": 2,
+  "verify": {
+   "sides_param": "sides"
+  },
+  "description": "Any number of sides: the turn is always 360 divided by the sides.",
+  "concepts": [
+   "parameters",
+   "arithmetic",
+   "loops"
+  ],
+  "tries": [
+   "Try 3, 4, 6 and 24 sides.",
+   "What shape do many sides start to look like?"
+  ]
+ },
+ {
+  "id": "flower",
+  "title": "The flower",
+  "file": "flower.c",
+  "speed": 8,
+  "description": "A petal function, repeated around a full turn.",
+  "concepts": [
+   "functions",
+   "nested loops",
+   "composition"
+  ],
+  "tries": [
+   "Change the number of petals.",
+   "Make the petals bigger.",
+   "Change the colour formula."
+  ]
+ },
+ {
+  "id": "spiral",
+  "title": "The spiral",
+  "file": "spiral.c",
+  "speed": 8,
+  "description": "The same move, but a variable makes it a little longer each time.",
+  "concepts": [
+   "variables",
+   "mutation"
+  ],
+  "tries": [
+   "Turn 90 instead of 89.",
+   "Turn 121 for a triangular spiral.",
+   "Grow by 1 instead of 3."
+  ]
+ },
+ {
+  "id": "tree",
+  "title": "The recursive tree",
+  "file": "tree.c",
+  "speed": 16,
+  "description": "A branch that draws two smaller branches, which draw two smaller branches...",
+  "concepts": [
+   "recursion",
+   "complexity"
+  ],
+  "tries": [
+   "Change the angle.",
+   "Try depth 10. Why is it so much busier than 7?",
+   "Shrink by 0.6 instead of 0.72."
+  ]
+ },
+ {
+  "id": "world",
+  "title": "The colourful world",
+  "file": "world.c",
+  "speed": 4,
+  "description": "Ground, flowers and a sun: colours and pen lifts, one after another.",
+  "concepts": [
+   "state",
+   "sequence",
+   "arrays"
+  ],
+  "tries": [
+   "Change the number of sun rays.",
+   "Add a fourth flower colour.",
+   "Plant the flowers further apart."
+  ]
+ }
 ]

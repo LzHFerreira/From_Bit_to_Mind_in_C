@@ -1,147 +1,94 @@
-# From Bit to Mind — v0.1 Wonder
+# From Bit to Mind — v0.3 Foundations
 
-Write a small C program; a little explorer walks it out on a canvas. Every move
-on screen comes from a real call into a C library, made by a natively compiled program.
+Write or pick a small C program, press **Run**, and a little explorer walks out what the program said. Every line on
+the canvas comes from a real call into a C library, made by a program the local compiler really built and ran.
+
+## Capabilities
+
+- **Wonder, Creator and Engineer** depths over the same recorded run: a canvas with captions and big controls; an
+  editable, highlighted C editor with number sliders; and an inspector with the event sequence, before/after state,
+  an SVG overlay, timings and verification.
+- **Real C17** compiled with GCC (or Clang) against `libfbtm.a`: variables, loops, conditions, functions, arrays and
+  bounded recursion.
+- **Parameters**: `param("sides", 5, 3, 24)` in C becomes a slider. Moving it re-runs the program with the new value.
+- **Playback** of the recording: Run, Play/Pause/Resume, Step, Reset, Replay and speed (0.25×–256×).
+- **Verification**: square, triangle and polygon checks, plus your own predictions (forward moves, final x/y,
+  heading, drawn segments), recomputed independently of the C runtime. PASS, FAIL or UNVERIFIED, with tolerance
+  and evidence.
+- **Recoverable failures** with plain explanations: compile errors with line, invalid arguments, timeouts, limits,
+  crashes and invalid event data.
+- **`--approved-only`** mode: only catalog examples with validated parameters run (for child-facing use).
 
 ## Build and launch (offline)
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build   # builds build/libfbtm.a
+cmake -S . -B build -G Ninja && cmake --build build   # builds build/libfbtm.a (RelWithDebInfo)
 python3 bridge/server.py                              # http://127.0.0.1:8017/
+python3 bridge/server.py --approved-only              # examples and sliders only, no editable code
 ```
 
-Open the URL in Chromium, choose an example, press **Run** (or Ctrl+Enter).
+Open the URL in Chrome or Chromium. Keys: Ctrl+Enter run · Space play/pause · → step · Home reset · R replay ·
+Alt+1/2/3 Wonder/Creator/Engineer.
 
-## Writing a drawing program
+## Example
 
 ```c
 #include "fbtm.h"
 
 int main(void) {
-    for (int i = 0; i < 4; i++) {
-        forward(100);
-        right(90);
+    int sides = param("sides", 5, 3, 24);
+    for (int i = 0; i < sides; i++) {
+        forward(720.0 / sides);
+        right(360.0 / sides);
     }
     return 0;
 }
 ```
 
-Any C17 is allowed: variables, loops, functions, recursion, `printf`.
+Examples (`examples/`): First movement, The square, The triangle, The polygon, The flower, The spiral,
+The recursive tree, The colourful world. Each has a description, concepts and suggestions in `examples/catalog.json`.
 
-| Call | Effect | Valid arguments |
-|---|---|---|
-| `forward(d)` / `backward(d)` | move `d` steps along / against the heading | \|d\| ≤ 100000 |
-| `left(a)` / `right(a)` | turn counter-clockwise / clockwise by `a` degrees | \|a\| ≤ 36000 |
-| `pen_up()` / `pen_down()` | stop / start drawing while moving | — |
-| `set_color(r, g, b)` | pen colour | integers 0–255 |
-| `set_pen_width(w)` | line width (screen pixels) | 0 < w ≤ 64 |
+## Documentation
 
-These are macros in `include/fbtm.h` that call `fbtm_move`, `fbtm_turn`, `fbtm_pen`,
-`fbtm_set_color` and `fbtm_set_pen_width`, passing `__LINE__`. NaN, infinities or
-out-of-range values stop the program with an `invalid_argument` event.
-
-**Coordinates.** Origin (0, 0) is the start point, +x right, +y up, units are steps.
-The explorer starts at (0, 0) facing 90° (up), pen down, colour (255, 209, 102),
-width 3. Headings are degrees counter-clockwise from +x, kept in [0, 360). The view
-auto-fits the whole drawing.
-
-## Architecture
-
-```
-browser (web/)          bridge/server.py           bridge/runner.py            native process
-Run ── POST /api/run ──▶ origin checks, 1 at a time ─▶ gcc program.c libfbtm.a ─▶ ./program
-                                                     reads events.jsonl ◀────── src/api.c writes 1 JSON line per call
-playback, inspector ◀── JSON result ◀──────────────┘
-```
-
-The C program runs to completion first. The browser then **replays the recording**:
-Pause, Step, Reset and Speed control playback only and cannot change results.
-Wonder and Engineer mode show the same recording.
-
-**Event format** (one JSON object per line, written by `record()` in `src/api.c`):
-
-```json
-{"seq":2,"op":"forward","args":[160],"line":7,
- "before":{"x":0,"y":0,"h":90,"pen":1,"rgb":[255,180,80],"w":3},
- "after": {"x":9.797e-15,"y":160,"h":90,"pen":1,"rgb":[255,180,80],"w":3}}
-```
-
-A normal exit appends `{"op":"end"}`; a failure appends
-`{"op":"error","code":"invalid_argument"|"event_limit","during":op,"line":n}`.
-Numbers use `%.17g`, so they round-trip exactly.
-
-## Where to look
-
-| Question | Place |
-|---|---|
-| Movement and rotation maths | `world_move`, `world_turn`, `wrap_degrees` in `src/world.c` |
-| Mutable world state | `fbtm_state` in `src/world.h`; the single instance `world` in `src/api.c` |
-| C API, validation, events, event limit | `fbtm_*`, `begin`, `fail`, `record` in `src/api.c` |
-| Compilation, execution, limits | `run_program`, `_execute`, `_limited`, `_status` in `bridge/runner.py` |
-| HTTP and origin checks | `Handler._refusal`, `do_POST` in `bridge/server.py` |
-| Playback timing and poses | `Player` in `web/player.js` |
-| Drawing and the explorer | `Renderer` in `web/render.js` |
-| Independent verification | `replay`, `polygonChecks`, `predictionChecks`, `verify` in `web/verify.js` |
-
-## Verification
-
-The inspector (Engineer mode) shows PASS / FAIL / UNVERIFIED. For **The square** and
-**The triangle**, expectations come from the polygon definition (n forward moves, n
-turns of 360/n°, equal sides, back at (0, 0), facing as at start). Observed values are
-re-derived in `web/verify.js` from the recorded *arguments*, in JavaScript, separately
-from the C geometry; the engine's reported states are then checked against that
-replay. You can also predict a final position and a forward-move count. Tolerance:
-1e-6 steps (engine drift is relative to the coordinate size). With no completed
-recording, every check is UNVERIFIED, never PASS.
-
-## Limits (enforced)
-
-| Limit | Value | Enforced by |
-|---|---|---|
-| Concurrent runs | 1 (others get HTTP 409) | `BUSY` lock, `bridge/server.py` |
-| Source size | 32 KiB | `run_program` |
-| Drawing operations | 10,000 | `begin()` in `src/api.c` |
-| Execution time | 3 s wall clock, 4 s CPU | `proc.wait` timeout + process-group kill; `prlimit --cpu` |
-| Compilation time | 15 s | same |
-| Output shown | 256 KiB (files capped at 8 MiB by `prlimit --fsize`) | `_execute` |
-| Memory | 512 MiB address space for programs, 2 GiB for the compiler | `prlimit --as` |
-
-## Security boundary
-
-This is a **trusted-local-code** tool, not a sandbox. The program runs as your user with
-your file and network access. Timeouts, rlimits, a temporary directory and a separate
-process group bound mistakes; they do not contain malicious code. Only run code you
-would run yourself. Do not give a child unsupervised editing; examples and their numbers
-are the intended playground.
-
-Enforced: loopback-only binding (127.0.0.1); `/api/run` requires `Host` to be this
-loopback address (blocks DNS rebinding) and `Origin` to match it exactly, plus
-`Content-Type: application/json`; no shell is used (argument lists only); the drawing
-program's environment contains only `FBTM_EVENT_FILE` and `PATH` (the compiler inherits yours). Not available: filesystem,
-network or syscall isolation (no namespaces, seccomp or containers are used).
+- [docs/drawing-api.md](docs/drawing-api.md): functions, ranges, coordinates, errors
+- [docs/architecture.md](docs/architecture.md): components, state ownership, lifecycle, the `fbtm.events/1` contract
+- [docs/execution-model.md](docs/execution-model.md): native execution, playback, limits, process lifecycle, security
+- [docs/engineering-orientation.md](docs/engineering-orientation.md): repository map, a `forward(100)` trace, debugging and test commands
+- [docs/product-background.md](docs/product-background.md): mission, provenance, supported experiences, assumptions
+- [docs/known-limitations.md](docs/known-limitations.md)
 
 ## Tests
 
 ```sh
-ctest --test-dir build                       # C unit tests + every example runs; writes build/example_*.jsonl
-node --test tests/                           # verification and playback (uses those recordings)
-pytest -q                                    # real compile/run: errors, limits, crashes, HTTP checks
-cmake -S . -B build-asan -G Ninja -DFBTM_SANITIZE=ON && cmake --build build-asan && ctest --test-dir build-asan
-cmake -S . -B build-clang -G Ninja -DCMAKE_C_COMPILER=clang -DFBTM_SANITIZE=ON && cmake --build build-clang && ctest --test-dir build-clang
-FBTM_CC=clang pytest -q tests/test_runner.py # user programs compiled with Clang
-ruff check bridge tests && pyright bridge tests && mypy bridge tests/test_runner.py tests/test_server.py
-python tests/browser_check.py                # needs Playwright and a running server
+ctest --test-dir build        # 11: C units (world, events, params) + all 8 examples run
+node --test tests/            # 10: verification and playback on real recordings
+pytest -q                     # 28: execution, limits, cleanup, event contract, HTTP, closed-form reference
+python tests/browser_check.py # 16-step browser walkthrough (Playwright + running server)
+python3 tests/perf.py         # performance baseline
 ```
 
-Clean sanitizer runs cover only the paths exercised; they do not prove memory safety.
+More commands (sanitizers, Clang, Debug/Release, lint) are in docs/engineering-orientation.md.
+
+## Performance (measured 2026-12-17)
+
+Conditions: 4 CPUs and 7.6 GiB RAM, WSL2 Arch Linux, GCC 16.2.1 at `-O1`, medians of 5 runs (`tests/perf.py`).
+
+| Workload | Compile | Native run | Total | Events | Recording |
+|---|---|---|---|---|---|
+| First movement | 215 ms | 4 ms | 219 ms | 4 | 352 B |
+| Square | 215 ms | 4 ms | 219 ms | 12 | 1.2 KB |
+| Flower | 214 ms | 8 ms | 231 ms | 773 | 92 KB |
+| Spiral | 214 ms | 4 ms | 223 ms | 364 | 44 KB |
+| Recursive tree | 215 ms | 8 ms | 234 ms | 1,150 | 125 KB |
+| Tree, depth 10 | 215 ms | 32 ms | 323 ms | 9,214 | 1.0 MB |
+| 9,990 operations | 215 ms | 32 ms | 338 ms | 9,992 | 1.26 MB |
+
+In the browser, Run to first frame took 277–291 ms for the small examples and 424 ms for tree depth 10. Bridge
+transfer overhead was 12 ms (square) and 85 ms (1.1 MB). Peak child memory was 57 MiB; the server used about 37 MB.
+30 repeated runs: median 219 ms, no leftover temporary directories or file descriptors.
 
 ## Known limitations
 
-- Source mapping covers drawing calls only (via `__LINE__`). Statements, variables,
-  stack frames and memory are not observed.
-- Step moves through recorded events. It does not step native instructions, and there
-  is no backward step.
-- `forward`, `left` and the other API names are function-like macros, so user code cannot
-  define functions with those names.
-- Output is captured only after the program ends. Stdout written before a crash may be lost.
-- The editor is a plain textarea with line numbers, without syntax highlighting.
+Trusted local code only: a program runs with your permissions, and the limits are not a sandbox. Source locations
+cover API calls only. Stepping is through recorded operations, not C statements. See
+[docs/known-limitations.md](docs/known-limitations.md).

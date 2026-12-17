@@ -35,6 +35,8 @@ int world_turn(fbtm_state *s, double degrees)
     return 0;
 }
 
+void world_set_pen(fbtm_state *s, int down) { s->pen_down = down ? 1 : 0; }
+
 static int is_channel(int v) { return v >= 0 && v <= 255; }
 
 int world_set_color(fbtm_state *s, int r, int g, int b)

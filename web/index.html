@@ -9,56 +9,80 @@
 </head>
 <body class="wonder">
   <header>
-    <h1>From Bit to Mind <small>v0.1 · Wonder</small></h1>
-    <label class="pick">Example <select id="example"></select></label>
-    <div class="modes" role="group" aria-label="Viewing mode">
-      <button id="mode-wonder" aria-pressed="true">Wonder</button>
-      <button id="mode-engineer" aria-pressed="false">Engineer</button>
+    <h1>From Bit to Mind <small>v0.3 · Foundations</small></h1>
+    <nav id="gallery" aria-label="Examples"></nav>
+    <div class="modes" role="group" aria-label="Depth">
+      <button id="mode-wonder" aria-pressed="true" aria-keyshortcuts="Alt+1">Wonder</button>
+      <button id="mode-creator" aria-pressed="false" aria-keyshortcuts="Alt+2">Creator</button>
+      <button id="mode-engineer" aria-pressed="false" aria-keyshortcuts="Alt+3">Engineer</button>
     </div>
   </header>
   <main>
-    <section class="code">
+    <section class="code" aria-label="Program">
+      <p id="about"></p>
       <div class="editor">
         <div id="gutter" aria-hidden="true"></div>
-        <textarea id="source" spellcheck="false" aria-label="C program"></textarea>
+        <div class="editor-body">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" aria-label="C program source" aria-describedby="editor-keys"></textarea>
+        </div>
       </div>
+      <p id="editor-keys" class="hint">Ctrl+Enter runs. Tab indents; Esc then Tab leaves the editor.</p>
+      <details id="diagnostics-box">
+        <summary>Compiler and program output <span class="tag observed">observed</span></summary>
+        <pre id="diagnostics" class="mono"></pre>
+      </details>
       <h2>Try this</h2>
       <ul id="tries"></ul>
     </section>
-    <section class="stage">
-      <canvas id="trail"></canvas>
-      <canvas id="live"></canvas>
+    <section class="stage" aria-label="Canvas">
+      <canvas id="trail" aria-hidden="true"></canvas>
+      <canvas id="live" aria-hidden="true"></canvas>
+      <svg id="overlay" aria-hidden="true"></svg>
       <p id="caption" aria-live="polite"></p>
-      <p id="notice" hidden></p>
-      <nav class="controls">
-        <button id="run" class="primary" title="Ctrl+Enter">Run</button>
-        <button id="pause">Pause</button>
-        <button id="step">Step</button>
-        <button id="reset">Reset</button>
-        <label>Speed <input id="speed" type="range" min="-2" max="8" step="1" value="0"> <output id="speed-out">1×</output></label>
-        <span id="status"></span>
+      <p id="notice" role="alert" hidden></p>
+      <form id="knobs" aria-label="Numbers you can change" onsubmit="return false"></form>
+      <nav class="controls" aria-label="Run and playback">
+        <button id="run" class="primary" aria-keyshortcuts="Control+Enter">Run</button>
+        <button id="play" aria-keyshortcuts="Space">Play</button>
+        <button id="step" aria-keyshortcuts="ArrowRight">Step</button>
+        <button id="reset" aria-keyshortcuts="Home">Reset</button>
+        <button id="replay" aria-keyshortcuts="R">Replay</button>
+        <label class="speed">Speed <input id="speed" type="range" min="-2" max="8" step="1" value="0" aria-valuetext="1 times"> <output id="speed-out">1×</output></label>
+        <span id="status" aria-live="polite"></span>
       </nav>
-      <p class="truth">Pause, Step and Speed replay a recording of the program's drawing calls. The C program itself has already finished.</p>
+      <p class="truth">Run compiles and executes the C program. Play, Step, Reset and Replay only replay its recorded drawing operations.
+        Keys: Space play/pause · → step · Home reset · R replay · Alt+1/2/3 depth.</p>
     </section>
-    <aside class="inspector">
-      <h2>Execution</h2>
-      <dl id="facts"></dl>
-      <h2>Current operation <small>recorded by the C library</small></h2>
-      <p id="current-title" class="mono"></p>
-      <table id="current"></table>
-      <h2>Event sequence</h2>
-      <ol id="events" class="mono"></ol>
-      <h2>Verification</h2>
-      <p class="hint" id="verify-label"></p>
-      <form class="predict" onsubmit="return false">
-        <span>Predict the final position</span>
-        <input id="pred-x" placeholder="x" inputmode="decimal"><input id="pred-y" placeholder="y" inputmode="decimal">
-        <span>and forward moves</span><input id="pred-forwards" placeholder="n" inputmode="numeric">
-      </form>
-      <table id="verify"></table>
-      <p class="hint">Observed values are recomputed in web/verify.js from the recorded arguments, not copied from the engine.</p>
-      <h2>Compiler and program output</h2>
-      <pre id="diagnostics" class="mono"></pre>
+    <aside class="inspector" aria-label="Engineering inspector">
+      <details open>
+        <summary>Execution <span class="tag observed">observed</span></summary>
+        <dl id="facts"></dl>
+      </details>
+      <details open>
+        <summary>Selected operation <span class="tag recorded">recorded</span></summary>
+        <p id="current-title" class="mono"></p>
+        <table id="current"><caption class="sr">Before and after state of the selected operation</caption></table>
+        <p id="pose" class="hint"></p>
+      </details>
+      <details open>
+        <summary>Event sequence <span class="tag recorded">recorded</span></summary>
+        <ol id="events" class="mono" aria-label="Recorded events; choose one to inspect"></ol>
+      </details>
+      <details open id="verification">
+        <summary>Verification <span class="tag predicted">predicted</span> vs <span class="tag derived">derived</span></summary>
+        <p class="hint" id="verify-label"></p>
+        <fieldset class="predict">
+          <legend>Your prediction (leave blank to skip)</legend>
+          <label>forward moves <input id="pred-forwards" inputmode="numeric"></label>
+          <label>final x <input id="pred-x" inputmode="decimal"></label>
+          <label>final y <input id="pred-y" inputmode="decimal"></label>
+          <label>heading ° <input id="pred-heading" inputmode="decimal"></label>
+          <label>drawn segments <input id="pred-segments" inputmode="numeric"></label>
+        </fieldset>
+        <table id="verify"><caption class="sr">Verification results</caption></table>
+        <p class="hint">Observed values are re-derived in web/verify.js from recorded arguments; the runtime's own states are checked, not trusted.</p>
+      </details>
     </aside>
   </main>
 </body>

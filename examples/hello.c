@@ -1,6 +1,8 @@
 #include "fbtm.h"
 
 int main(void) {
-    forward(150);
+    int distance = param("distance", 150, 10, 300);
+
+    forward(distance);
     return 0;
 }

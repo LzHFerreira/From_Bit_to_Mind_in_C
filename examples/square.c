@@ -1,10 +1,11 @@
 #include "fbtm.h"
 
 int main(void) {
-    set_color(255, 180, 80);
+    int size = param("size", 160, 20, 300);
 
+    set_color(255, 180, 80);
     for (int i = 0; i < 4; i++) {
-        forward(160);
+        forward(size);
         right(90);
     }
 
