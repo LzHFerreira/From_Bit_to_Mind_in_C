@@ -7,6 +7,7 @@ const OP_LIMITS = {
   right: 'an angle between -36000 and 36000',
   set_color: 'three numbers from 0 to 255',
   set_pen_width: 'a width above 0 and up to 64',
+  param: 'a lowercase name and a default between its min and max',
 };
 
 const STATUS = {
@@ -16,6 +17,11 @@ const STATUS = {
   timeout: 'The program ran for more than 3 seconds without finishing, so it was stopped.',
   output_limit: 'The program printed far too much text, so it was stopped.',
   source_too_large: 'The program is longer than 32 KiB.',
+  invalid_events: 'The recording did not match the event format, so playback stops at the last valid event.',
+  invalid_param_input: 'A chosen number is outside the range the program allows for it.',
+  invalid_params: 'The chosen numbers could not be sent to the program.',
+  http_403: 'This studio only runs the approved examples. Choose an example and change its numbers.',
+  http_409: 'Another program is still running. Try again in a moment.',
   bridge_unreachable: 'The local FBTM server is not answering. Is bridge/server.py still running?',
 };
 

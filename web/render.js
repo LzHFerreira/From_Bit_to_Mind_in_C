@@ -1,13 +1,15 @@
-// Canvas presentation of recorded events: a trail layer drawn incrementally
+// Canvas presentation of recorded operations: a trail layer drawn incrementally
 // (no DOM element per operation) and a live layer for the explorer.
+// Input is the player's unfolded steps: [{event, before, after}] with full states.
 
 const MIN_HALF = 240; // smallest visible half-width, in world steps
-const isMove = (e) => e.op === 'forward' || e.op === 'backward';
+const isMove = (step) => step.event.op === 'forward' || step.event.op === 'backward';
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rgb = (c) => `rgb(${c.join(',')})`;
 
-function bounds(events) {
+function bounds(steps) {
   let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
-  for (const e of events) for (const s of [e.before, e.after]) {
+  for (const step of steps) for (const s of [step.before, step.after]) {
     x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
   }
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, half: Math.max(MIN_HALF, 0.58 * Math.max(x1 - x0, y1 - y0)) };
@@ -15,10 +17,10 @@ function bounds(events) {
 
 export class Renderer {
   constructor(trail, live) {
-    Object.assign(this, { trail, live, events: [], drawn: 0, view: bounds([]) });
+    Object.assign(this, { trail, live, steps: [], drawn: 0, view: bounds([]) });
   }
 
-  load(events) { this.events = events; this.view = bounds(events); this.resize(); }
+  load(steps) { this.steps = steps; this.view = bounds(steps); this.redraw(0); this.resize(); }
 
   resize() {
     this.dpr = window.devicePixelRatio || 1;
@@ -26,6 +28,9 @@ export class Renderer {
     this.scale = Math.min(this.trail.width, this.trail.height) / 2 / this.view.half;
     this.redraw(this.drawn);
   }
+
+  // Device pixels for world (x, y); css() gives CSS pixels for the SVG overlay.
+  css(x, y) { return this.at(x, y).map((v) => v / this.dpr); }
 
   at(x, y) {
     return [this.trail.width / 2 + (x - this.view.cx) * this.scale, this.trail.height / 2 - (y - this.view.cy) * this.scale];
@@ -55,16 +60,16 @@ export class Renderer {
     ctx.beginPath(); ctx.moveTo(...this.at(...from)); ctx.lineTo(...this.at(...to)); ctx.stroke();
   }
 
-  segment(ctx, e, t) {
-    if (!isMove(e) || !e.before.pen) return;
-    const { before: b, after: a } = e;
+  segment(ctx, step, t) {
+    if (!isMove(step) || !step.before.pen) return;
+    const { before: b, after: a } = step;
     ctx.strokeStyle = rgb(b.rgb); ctx.lineWidth = b.w * this.dpr; ctx.lineCap = 'round';
     this.line(ctx, [b.x, b.y], [b.x + (a.x - b.x) * t, b.y + (a.y - b.y) * t]);
   }
 
   drawTo(upto) {
     const ctx = this.trail.getContext('2d');
-    for (; this.drawn < upto; this.drawn++) this.segment(ctx, this.events[this.drawn], 1);
+    for (; this.drawn < upto; this.drawn++) this.segment(ctx, this.steps[this.drawn], 1);
   }
 
   frame(player) {
@@ -78,7 +83,8 @@ export class Renderer {
 
   // A small shelled explorer: nose points along the heading, centre shows the pen.
   explorer(ctx, pose, phase) {
-    const r = 12 * this.dpr, colour = rgb(pose.rgb), step = Math.sin(phase * Math.PI * 8) * r * 0.25;
+    const calm = reducedMotion(), r = 12 * this.dpr, colour = rgb(pose.rgb);
+    const step = calm ? 0 : Math.sin(phase * Math.PI * 8) * r * 0.25;
     ctx.save();
     ctx.translate(...this.at(pose.x, pose.y));
     ctx.rotate((-pose.h * Math.PI) / 180);
@@ -86,7 +92,7 @@ export class Renderer {
     for (const [fx, fy] of [[-r * 0.5 + step, -r * 0.85], [-r * 0.5 - step, r * 0.85], [r * 0.45 - step, -r * 0.8], [r * 0.45 + step, r * 0.8]]) {
       ctx.beginPath(); ctx.arc(fx, fy, r * 0.28, 0, 7); ctx.fill();
     }
-    ctx.shadowColor = colour; ctx.shadowBlur = 16 * this.dpr;
+    ctx.shadowColor = colour; ctx.shadowBlur = calm ? 0 : 12 * this.dpr;
     ctx.fillStyle = '#f6efe0';
     ctx.beginPath(); ctx.ellipse(0, 0, r * 1.15, r * 0.9, 0, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;

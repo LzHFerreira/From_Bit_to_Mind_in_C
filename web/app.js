@@ -1,138 +1,128 @@
-// Wires the page: examples, Run, playback controls, modes and verification.
+// Boots the studio and owns its state: examples, modes, runs and verification.
+import { bindControls, startLoop } from './controls.js';
+import { Editor, findParams, renderKnobs } from './editor.js';
+import { showResult, showVerification } from './inspector.js';
+import { explain } from './messages.js';
 import { Player } from './player.js';
 import { Renderer } from './render.js';
-import { describe, showEvent, showResult, showVerification } from './inspector.js';
 import { verify } from './verify.js';
-import { explain } from './messages.js';
 
-const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((n) => [n.id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), n]));
-const renderer = new Renderer(ui.trail, ui.live);
-const state = { examples: [], example: null, result: null, player: new Player([]), playing: false, busy: false, shown: -1, last: 0 };
+const PREDICTIONS = ['forwards', 'x', 'y', 'heading', 'segments'];
+const IDLE = { ok: false, stage: 'idle', status: 'not run yet', events: [] };
+const state = { config: { approved_only: true }, examples: [], example: null, draft: null, values: {}, ran: {}, result: IDLE,
+  player: new Player([]), playing: false, busy: false, pending: false, selected: null, shown: '' };
 
-function speed() { return 2 ** Number(ui.speed.value); }
+const app = {
+  state, ui,
+  renderer: new Renderer(ui.trail, ui.live),
+  editor: new Editor(ui, () => app.run()),
+  canEdit: () => !state.config.approved_only && document.body.className !== 'wonder',
+  source: () => (app.canEdit() ? app.editor.value : state.example.source),
+  failingLine: () => explain(state.result)?.line ?? 0,
+  select(seq) {
+    const index = state.player.steps.findIndex((s) => s.event.seq === seq);
+    if (index >= 0) state.player.seek(index);
+    state.playing = false;
+    state.selected = seq;
+  },
+  setMode(mode) {
+    if (app.canEdit()) state.draft = app.editor.value; // keep edits while Wonder shows the approved source
+    document.body.className = mode;
+    for (const m of ['wonder', 'creator', 'engineer']) ui[`mode${m[0].toUpperCase()}${m.slice(1)}`].setAttribute('aria-pressed', m === mode);
+    app.editor.set(app.canEdit() ? state.draft ?? state.example.source : state.example.source, app.canEdit());
+    knobs();
+    ui.editorKeys.textContent = state.config.approved_only ? 'This studio runs approved examples only: change the numbers on the canvas instead of the code.'
+      : 'Ctrl+Enter runs. Tab indents; Esc then Tab leaves the editor.';
+    app.renderer.resize();
+    state.shown = '';
+  },
+  run,
+};
 
-function paintGutter(active, failing) {
-  const count = ui.source.value.split('\n').length;
-  ui.gutter.replaceChildren(...Array.from({ length: count }, (_, i) => {
-    const d = document.createElement('div');
-    d.textContent = i + 1;
-    d.className = i + 1 === failing ? 'fail' : i + 1 === active ? 'now' : '';
-    return d;
-  }));
-  ui.gutter.scrollTop = ui.source.scrollTop;
-}
-
-function selectExample(id) {
-  state.example = state.examples.find((e) => e.id === id) ?? state.examples[0];
-  ui.source.value = state.example.source;
-  ui.speed.value = Math.log2(state.example.speed);
-  ui.speedOut.value = `${speed()}×`;
-  ui.tries.replaceChildren(...state.example.tries.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
-  load({ ok: false, stage: 'idle', status: 'not run yet', events: [] });
-  ui.status.textContent = 'Press Run to compile and execute this C program.';
+function knobs() {
+  const params = findParams(app.source());
+  renderKnobs(ui.knobs, params, state.values, (name, value) => { state.values[name] = value; run(); });
+  return Object.fromEntries(params.map((p) => [p.name, state.values[p.name] ?? p.fallback]));
 }
 
 function refreshVerification() {
-  const num = (v) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
-  const prediction = { x: num(ui.predX.value), y: num(ui.predY.value), forwards: num(ui.predForwards.value) };
-  showVerification(verify(state.result, state.example.id, prediction), `Expectations for “${state.example.title}” and your prediction`);
+  const read = (k) => { const v = ui[`pred${k[0].toUpperCase()}${k.slice(1)}`].value.trim(); return v === '' || Number.isNaN(+v) ? null : +v; };
+  const prediction = Object.fromEntries(PREDICTIONS.map((k) => [k, read(k)]));
+  const chosen = Object.entries(state.ran).map(([k, v]) => `${k} = ${v}`).join(', ');
+  showVerification(verify(state.result, state.example.verify, state.ran, prediction),
+    `Expectations for “${state.example.title}”${chosen ? ` with ${chosen}` : ''}, and your prediction.`);
 }
 
-function load(result) {
-  state.result = result;
-  state.player = new Player(result.events ?? []);
-  state.shown = -1;
-  renderer.load(state.player.events);
-  state.playing = state.player.events.length > 0;
+function load(result, timings) {
+  Object.assign(state, { result, player: new Player(result.events ?? []), selected: null, shown: '' });
+  state.playing = state.player.steps.length > 0;
+  app.renderer.load(state.player.steps);
   const problem = explain(result);
   ui.notice.hidden = !problem;
   ui.notice.textContent = problem?.text ?? '';
-  paintGutter(0, problem?.line);
-  showResult(result);
+  showResult(result, timings);
   refreshVerification();
 }
 
-async function request(source) {
+async function request(body) {
   try {
-    const response = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source }) });
-    const body = await response.json();
-    return response.ok ? body : { ok: false, stage: 'rejected', status: `http_${response.status}`, diagnostics: body.error, events: [] };
+    const response = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const text = await response.text(), parsed = JSON.parse(text);
+    const result = response.ok ? parsed : { ok: false, stage: 'rejected', status: `http_${response.status}`, diagnostics: parsed.error, events: [] };
+    return { result, bytes: text.length };
   } catch (error) {
-    return { ok: false, stage: 'rejected', status: 'bridge_unreachable', diagnostics: String(error), events: [] };
+    return { result: { ok: false, stage: 'rejected', status: 'bridge_unreachable', diagnostics: String(error), events: [] }, bytes: 0 };
   }
 }
 
 async function run() {
-  if (state.busy) return;
-  state.busy = ui.run.disabled = true;
-  ui.status.textContent = 'Compiling and running…';
-  const started = performance.now();
-  const result = await request(ui.source.value);
-  load(result);
+  if (state.busy) { state.pending = true; return; }
+  state.busy = true;
+  ui.run.setAttribute('aria-busy', 'true');
+  ui.status.textContent = 'Compiling and running the C program…';
+  state.ran = knobs();
+  const body = { example: state.example.id, params: state.ran, ...(app.canEdit() ? { source: app.editor.value } : {}) };
+  const started = performance.now(), { result, bytes } = await request(body), response = performance.now() - started;
+  load(result, { response, bytes });
   requestAnimationFrame(() => {
-    result.latency_ms = performance.now() - started;
-    showResult(result);
+    showResult(result, { response, firstFrame: performance.now() - started, bytes });
     const verb = result.stage === 'run' ? 'Ran' : 'Stopped';
-    ui.status.textContent = `${verb} in ${Math.round(result.latency_ms)} ms · ${state.player.events.length} drawing operations recorded`;
-    state.busy = ui.run.disabled = false;
+    ui.status.textContent = `${verb} in ${Math.round(response)} ms · ${state.player.steps.length} drawing operations recorded`;
+    state.busy = false;
+    ui.run.removeAttribute('aria-busy');
+    if (state.pending) { state.pending = false; run(); }
   });
 }
 
-function frame(now) {
-  const { player } = state;
-  if (state.playing) player.advance(Math.min(100, now - state.last), speed());
-  state.last = now;
-  if (player.done) state.playing = false;
-  renderer.frame(player);
-  ui.pause.textContent = state.playing ? 'Pause' : 'Resume';
-  ui.pause.disabled = player.done;
-  if (state.shown !== player.index) {
-    state.shown = player.index;
-    const e = player.current;
-    ui.caption.textContent = e ? describe(e) : player.events.length ? `Finished: ${player.events.length} instructions followed.` : '';
-    paintGutter(e?.line, explain(state.result)?.line);
-    if (document.body.classList.contains('engineer')) showEvent(player);
-  }
-  requestAnimationFrame(frame);
-}
-
-function setMode(mode) {
-  document.body.className = mode;
-  ui.modeWonder.setAttribute('aria-pressed', mode === 'wonder');
-  ui.modeEngineer.setAttribute('aria-pressed', mode === 'engineer');
-  renderer.resize();
-  state.shown = -1;
-}
-
-function bind() {
-  ui.run.onclick = run;
-  ui.pause.onclick = () => { state.playing = !state.playing && !state.player.done; };
-  ui.step.onclick = () => { state.playing = false; state.player.step(); };
-  ui.reset.onclick = () => { state.playing = false; state.player.reset(); };
-  ui.speed.oninput = () => { ui.speedOut.value = `${speed()}×`; };
-  ui.example.onchange = () => selectExample(ui.example.value);
-  ui.modeWonder.onclick = () => setMode('wonder');
-  ui.modeEngineer.onclick = () => setMode('engineer');
-  ui.source.oninput = () => { paintGutter(); ui.status.textContent = 'Changed. Press Run to see what it does now.'; };
-  ui.source.onscroll = () => { ui.gutter.scrollTop = ui.source.scrollTop; };
-  ui.source.onkeydown = (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); }
-    if (e.key === 'Tab') { e.preventDefault(); ui.source.setRangeText('    ', ui.source.selectionStart, ui.source.selectionEnd, 'end'); }
-  };
-  for (const input of [ui.predX, ui.predY, ui.predForwards]) input.oninput = refreshVerification;
-  window.onresize = () => renderer.resize();
+function selectExample(id) {
+  state.example = state.examples.find((e) => e.id === id) ?? state.examples[0];
+  for (const b of ui.gallery.children) b.setAttribute('aria-pressed', b.value === state.example.id);
+  Object.assign(state, { values: {}, ran: {}, draft: null });
+  ui.about.textContent = `${state.example.description} Concepts: ${state.example.concepts.join(', ')}.`;
+  ui.tries.replaceChildren(...state.example.tries.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+  ui.speed.value = Math.log2(state.example.speed);
+  ui.speed.oninput?.();
+  app.editor.set(state.example.source, app.canEdit());
+  knobs();
+  load(IDLE);
+  ui.status.textContent = 'Press Run to compile and execute this C program.';
 }
 
 async function start() {
-  bind();
-  state.examples = await (await fetch('/api/examples')).json();
-  ui.example.replaceChildren(...state.examples.map((e) => new Option(e.title, e.id)));
+  bindControls(app);
+  ui.source.addEventListener('input', () => { knobs(); ui.status.textContent = 'Changed. Press Run to see what it does now.'; });
+  for (const k of PREDICTIONS) ui[`pred${k[0].toUpperCase()}${k.slice(1)}`].oninput = refreshVerification;
+  ui.modeWonder.onclick = () => app.setMode('wonder');
+  ui.modeCreator.onclick = () => app.setMode('creator');
+  ui.modeEngineer.onclick = () => app.setMode('engineer');
+  window.onresize = () => { app.renderer.resize(); state.shown = ''; };
+  [state.config, state.examples] = await Promise.all(['/api/config', '/api/examples'].map(async (u) => (await fetch(u)).json()));
+  ui.gallery.replaceChildren(...state.examples.map((e) => Object.assign(document.createElement('button'), { value: e.id, textContent: e.title, onclick: () => selectExample(e.id) })));
   const params = new URLSearchParams(location.search); // ?example=square&mode=engineer&run=1 for scripted checks
-  ui.example.value = params.get('example') ?? 'square';
-  selectExample(ui.example.value);
-  setMode(params.get('mode') === 'engineer' ? 'engineer' : 'wonder');
-  requestAnimationFrame(frame);
+  selectExample(params.get('example') ?? 'square');
+  app.setMode(['creator', 'engineer'].includes(params.get('mode')) ? params.get('mode') : 'wonder');
+  startLoop(app);
   if (params.get('run')) run();
 }
 
