@@ -73,7 +73,7 @@ const MARK = { PASS: '✓ PASS', FAIL: '✕ FAIL', UNVERIFIED: '? UNVERIFIED' };
 export function showVerification(rows, label) {
   $('verify-label').textContent = label;
   const head = el('tr', '');
-  head.append(...['Result', 'Property', 'Expected', 'Observed (derived)', 'Tolerance', 'Evidence'].map((h) => el('th', h)));
+  head.append(...['Result', 'Property', 'Expected', 'Observed', 'Tol.', 'Evidence'].map((h) => el('th', h)));
   $('verify').replaceChildren($('verify').caption ?? '', head, ...rows.map((c) => {
     const tr = el('tr', '');
     tr.append(el('td', MARK[c.status], `badge ${c.status.toLowerCase()}`), el('td', c.property), el('td', c.expected),

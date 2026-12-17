@@ -7,6 +7,7 @@
 export const TOLERANCE = 1e-6;
 
 const fmt = (v) => (Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6) : String(v));
+const TOL = '1e-6';
 const angleGap = (a, b) => { const d = (((a - b) % 360) + 360) % 360; return Math.min(d, 360 - d); };
 const seqs = (list) => (list.length ? list.slice(0, 6).map((e) => `#${e.seq}`).join(' ') + (list.length > 6 ? ' …' : '') : 'none');
 
@@ -42,26 +43,26 @@ export function polygonChecks(events, n) {
     check('Forward moves', n, g.forwards.length, g.forwards.length === n, all(g.forwards)),
     check('Turns', n, g.turns.length, g.turns.length === n, all(g.turns)),
     check('Each turn', `${fmt(turn)}°`, [...new Set(g.turns.map((t) => `${fmt(Math.abs(t.angle))}°`))].join(', ') || 'none',
-      g.turns.length > 0 && g.turns.every((t) => Math.abs(Math.abs(t.angle) - turn) <= TOLERANCE), all(g.turns), `${TOLERANCE}°`),
-    check('Equal sides', 'spread 0', `spread ${fmt(spread)}`, spread <= TOLERANCE, all(g.moves), `${TOLERANCE}`),
-    check('Back at start', '(0, 0)', `(${fmt(g.x)}, ${fmt(g.y)})`, Math.hypot(g.x, g.y) <= TOLERANCE, 'replay of all moves', `${TOLERANCE}`),
-    check('Facing as at start', 'net turn ≡ 0° (mod 360)', `${fmt(net)}°`, angleGap(net, 0) <= TOLERANCE, all(g.turns), `${TOLERANCE}°`),
+      g.turns.length > 0 && g.turns.every((t) => Math.abs(Math.abs(t.angle) - turn) <= TOLERANCE), all(g.turns), `${TOL}°`),
+    check('Equal sides', 'spread 0', `spread ${fmt(spread)}`, spread <= TOLERANCE, all(g.moves), TOL),
+    check('Back at start', '(0, 0)', `(${fmt(g.x)}, ${fmt(g.y)})`, Math.hypot(g.x, g.y) <= TOLERANCE, 'replay of all moves', TOL),
+    check('Facing as at start', 'net turn ≡ 0° (mod 360)', `${fmt(net)}°`, angleGap(net, 0) <= TOLERANCE, all(g.turns), `${TOL}°`),
     runtimeCheck(events, g),
   ];
 }
 
 function runtimeCheck(events, g) {
   return check('Runtime states match replay', 'drift 0', `drift ${g.drift.toExponential(1)}`, g.drift <= TOLERANCE,
-    `${events.filter((e) => e.after).length} recorded after-states`, `${TOLERANCE} (relative)`);
+    `${events.filter((e) => e.after).length} recorded after-states`, `${TOL} relative`);
 }
 
 // prediction: { forwards, x, y, heading, segments }, each a number or null.
 export function predictionChecks(events, p) {
   const g = replay(events), out = [], last = seqs(g.moves.slice(-1).map((m) => m.e));
   if (p.forwards != null) out.push(check('Forward moves (your prediction)', p.forwards, g.forwards.length, g.forwards.length === p.forwards, seqs(g.forwards.map((m) => m.e))));
-  if (p.x != null) out.push(check('Final x (your prediction)', p.x, fmt(g.x), Math.abs(g.x - p.x) <= TOLERANCE, last, `${TOLERANCE}`));
-  if (p.y != null) out.push(check('Final y (your prediction)', p.y, fmt(g.y), Math.abs(g.y - p.y) <= TOLERANCE, last, `${TOLERANCE}`));
-  if (p.heading != null) out.push(check('Final heading (your prediction)', `${p.heading}°`, `${fmt(((g.h % 360) + 360) % 360)}°`, angleGap(g.h, p.heading) <= TOLERANCE, seqs(g.turns.map((t) => t.e).slice(-1)), `${TOLERANCE}°`));
+  if (p.x != null) out.push(check('Final x (your prediction)', p.x, fmt(g.x), Math.abs(g.x - p.x) <= TOLERANCE, last, TOL));
+  if (p.y != null) out.push(check('Final y (your prediction)', p.y, fmt(g.y), Math.abs(g.y - p.y) <= TOLERANCE, last, TOL));
+  if (p.heading != null) out.push(check('Final heading (your prediction)', `${p.heading}°`, `${fmt(((g.h % 360) + 360) % 360)}°`, angleGap(g.h, p.heading) <= TOLERANCE, seqs(g.turns.map((t) => t.e).slice(-1)), `${TOL}°`));
   if (p.segments != null) out.push(check('Drawn segments (your prediction)', p.segments, g.segments.length, g.segments.length === p.segments, seqs(g.segments)));
   return out;
 }

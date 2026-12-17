@@ -18,7 +18,9 @@
 
 ## Observed defects
 
-- None found in the final test runs. During development, two failures were test mistakes (corrected), and one was
+- Found and fixed before handover: in Engineer mode the parameter panel covered the Replay button and the
+  verification table overflowed the inspector (seen in screenshots, fixed in the second v0.3 commit).
+- No other defects found in the final test runs. During development, two failures were test mistakes (corrected), and one was
   a real timing artefact: pausing in the same frame as Replay leaves the button labelled "Play", not "Resume". That
   is consistent with the documented labels (nothing has moved yet), so it is not treated as a defect.
 

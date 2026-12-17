@@ -107,3 +107,8 @@ td { padding: .12rem .4rem .12rem 0; vertical-align: top; overflow-wrap: anywher
   #caption { right: 1rem; top: auto; bottom: 7rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+body:not(.wonder) #knobs { top: 1rem; bottom: auto; }
+body:not(.wonder) #caption { right: 23rem; font-size: 1.3rem; }
+#verify { table-layout: fixed; font: .8rem/1.35 var(--serif); }
+#verify th, #verify td { overflow-wrap: break-word; }
+#verify tr > :first-child { width: 4.6rem; }
