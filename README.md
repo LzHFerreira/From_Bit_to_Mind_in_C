@@ -22,7 +22,7 @@ the canvas comes from a real call into a C library, made by a program the local 
 ## Build and launch (offline)
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build   # builds build/libfbtm.a (RelWithDebInfo)
+cmake -S . -B build && cmake --build build   # builds build/libfbtm.a (RelWithDebInfo)
 python3 bridge/server.py                              # http://127.0.0.1:8017/
 python3 bridge/server.py --approved-only              # examples and sliders only, no editable code
 ```
@@ -61,13 +61,14 @@ The recursive tree, The colourful world. Each has a description, concepts and su
 
 ```sh
 ctest --test-dir build        # 11: C units (world, events, params) + all 8 examples run
-node --test tests/            # 10: verification and playback on real recordings
+node --test tests/web.test.mjs # 10: verification and playback on real recordings
 pytest -q                     # 28: execution, limits, cleanup, event contract, HTTP, closed-form reference
 python tests/browser_check.py # 16-step browser walkthrough (Playwright + running server)
 python3 tests/perf.py         # performance baseline
 ```
 
-More commands (sanitizers, Clang, Debug/Release, lint) are in docs/engineering-orientation.md.
+Needs gcc or clang, CMake (Make or Ninja), Python ≥ 3.12, util-linux `prlimit`, Node ≥ 22 and
+`pip install pytest playwright` for the Python tests. More commands (sanitizers, Clang, Debug/Release, lint) are in docs/engineering-orientation.md.
 
 ## Performance (measured 2026-12-17)
 

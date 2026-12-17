@@ -56,13 +56,13 @@ output. Selecting an event shows its recorded before/after values and the SVG ov
 ## Verification commands
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build   # C units + all 8 examples
-node --test tests/                    # verify.js + player.js on build/example_*.jsonl recordings
+cmake -S . -B build && cmake --build build && ctest --test-dir build   # C units + all 8 examples
+node --test tests/web.test.mjs        # verify.js + player.js on build/example_*.jsonl recordings
 pytest -q                             # runner, contract, server, closed-form reference (needs build/)
 FBTM_CC=clang pytest -q tests/test_runner.py tests/test_reference.py
-for t in Debug Release; do cmake -S . -B build-${t,,} -G Ninja -DCMAKE_BUILD_TYPE=$t && cmake --build build-${t,,} && ctest --test-dir build-${t,,}; done
-cmake -S . -B build-asan -G Ninja -DFBTM_SANITIZE=ON && cmake --build build-asan && ctest --test-dir build-asan
-cmake -S . -B build-clang -G Ninja -DCMAKE_C_COMPILER=clang -DFBTM_SANITIZE=ON && cmake --build build-clang && ctest --test-dir build-clang
+for t in Debug Release; do cmake -S . -B build-${t,,} -DCMAKE_BUILD_TYPE=$t && cmake --build build-${t,,} && ctest --test-dir build-${t,,}; done
+cmake -S . -B build-asan -DFBTM_SANITIZE=ON && cmake --build build-asan && ctest --test-dir build-asan
+cmake -S . -B build-clang -DCMAKE_C_COMPILER=clang -DFBTM_SANITIZE=ON && cmake --build build-clang && ctest --test-dir build-clang
 ruff check bridge tests && pyright bridge tests && mypy bridge tests/test_*.py tests/perf.py
 python3 bridge/server.py &            # then:
 python tests/browser_check.py [url] [screenshot_dir]   # Playwright; 16-step walkthrough

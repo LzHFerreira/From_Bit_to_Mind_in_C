@@ -5,6 +5,7 @@ Not a security sandbox: limits bound mistakes, they do not contain hostile code.
 
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -24,11 +25,12 @@ MAX_PARAMS = 8
 MAX_PARAM_VALUE = 1_000_000
 PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
 CC = os.environ.get("FBTM_CC", "gcc")
+PRLIMIT = shutil.which("prlimit")  # util-linux
 
 
 def _limited(cmd: list[str], cpu_seconds: int, memory: int) -> list[str]:
     """Prefix cmd with util-linux prlimit so limits apply before the program starts."""
-    return ["/usr/bin/prlimit", f"--cpu={cpu_seconds}", f"--as={memory}", f"--fsize={FILE_LIMIT}",
+    return [PRLIMIT or "prlimit", f"--cpu={cpu_seconds}", f"--as={memory}", f"--fsize={FILE_LIMIT}",
             "--core=0", "--", *cmd]
 
 
@@ -89,6 +91,7 @@ def _rejection(data: bytes, params) -> dict | None:
     reasons = [("invalid_params", params_problem(params)),
                ("source_too_large", len(data) > MAX_SOURCE_BYTES
                 and f"Source is {len(data)} bytes; the limit is {MAX_SOURCE_BYTES}."),
+               ("no_prlimit", not PRLIMIT and "prlimit (util-linux) is required to enforce limits"),
                ("not_built", not LIBRARY.exists() and f"{LIBRARY} is missing; run: cmake --build build")]
     for status, reason in reasons:
         if reason:
@@ -118,7 +121,8 @@ def run_program(source: str, params: dict | None = None) -> dict:
     with tempfile.TemporaryDirectory(prefix="fbtm-") as tmp:
         work = Path(tmp)
         (work / "program.c").write_bytes(data)
-        cmd = [CC, "-std=c17", "-O1", "-Wall", "-Wextra", "-fdiagnostics-color=never",
+        cmd = [CC, "-std=c17", "-O1", "-Wall", "-Wextra", "-Werror=implicit-function-declaration",
+               "-fdiagnostics-color=never",
                "-I", str(ROOT / "include"), "program.c", str(LIBRARY), "-lm", "-o", "program"]
         code, diagnostics, timed_out, compile_ms = _execute(
             _limited(cmd, COMPILE_SECONDS + 1, 2 << 30), COMPILE_SECONDS, work)
