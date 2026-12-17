@@ -1,0 +1,5 @@
+[tool.pyright]
+extraPaths = ["bridge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

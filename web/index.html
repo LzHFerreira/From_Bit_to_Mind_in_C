@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From Bit to Mind</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body class="wonder">
+  <header>
+    <h1>From Bit to Mind <small>v0.1 · Wonder</small></h1>
+    <label class="pick">Example <select id="example"></select></label>
+    <div class="modes" role="group" aria-label="Viewing mode">
+      <button id="mode-wonder" aria-pressed="true">Wonder</button>
+      <button id="mode-engineer" aria-pressed="false">Engineer</button>
+    </div>
+  </header>
+  <main>
+    <section class="code">
+      <div class="editor">
+        <div id="gutter" aria-hidden="true"></div>
+        <textarea id="source" spellcheck="false" aria-label="C program"></textarea>
+      </div>
+      <h2>Try this</h2>
+      <ul id="tries"></ul>
+    </section>
+    <section class="stage">
+      <canvas id="trail"></canvas>
+      <canvas id="live"></canvas>
+      <p id="caption" aria-live="polite"></p>
+      <p id="notice" hidden></p>
+      <nav class="controls">
+        <button id="run" class="primary" title="Ctrl+Enter">Run</button>
+        <button id="pause">Pause</button>
+        <button id="step">Step</button>
+        <button id="reset">Reset</button>
+        <label>Speed <input id="speed" type="range" min="-2" max="8" step="1" value="0"> <output id="speed-out">1×</output></label>
+        <span id="status"></span>
+      </nav>
+      <p class="truth">Pause, Step and Speed replay a recording of the program's drawing calls. The C program itself has already finished.</p>
+    </section>
+    <aside class="inspector">
+      <h2>Execution</h2>
+      <dl id="facts"></dl>
+      <h2>Current operation <small>recorded by the C library</small></h2>
+      <p id="current-title" class="mono"></p>
+      <table id="current"></table>
+      <h2>Event sequence</h2>
+      <ol id="events" class="mono"></ol>
+      <h2>Verification</h2>
+      <p class="hint" id="verify-label"></p>
+      <form class="predict" onsubmit="return false">
+        <span>Predict the final position</span>
+        <input id="pred-x" placeholder="x" inputmode="decimal"><input id="pred-y" placeholder="y" inputmode="decimal">
+        <span>and forward moves</span><input id="pred-forwards" placeholder="n" inputmode="numeric">
+      </form>
+      <table id="verify"></table>
+      <p class="hint">Observed values are recomputed in web/verify.js from the recorded arguments, not copied from the engine.</p>
+      <h2>Compiler and program output</h2>
+      <pre id="diagnostics" class="mono"></pre>
+    </aside>
+  </main>
+</body>
+</html>
